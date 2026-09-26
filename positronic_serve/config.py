@@ -35,6 +35,7 @@ _DEFAULTS = {
     "brain": "kairos",
     "auth": {"manager": "local"},
     "peers": [],
+    "trusted_proxies": [],
 }
 
 
@@ -47,4 +48,8 @@ def load_config(project_dir) -> dict:
         cfg.update(loaded)
     if cfg.get("dir") is None:
         cfg["dir"] = str(project_dir)
+    auth = cfg.get("auth") or {}
+    key_file = auth.get("public_key_file")
+    if key_file and not Path(key_file).is_absolute():
+        auth["public_key_file"] = str(project_dir / key_file)
     return cfg
