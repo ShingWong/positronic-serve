@@ -207,13 +207,15 @@ class BoundKeyManager:
             return None
         now = time.time()
         exp = claims.get("exp")
-        if exp is not None:
-            if not isinstance(exp, (int, float)) or isinstance(exp, bool) or now > float(exp):
-                return None
+        if exp is not None and (
+            not isinstance(exp, (int, float)) or isinstance(exp, bool) or now > float(exp)
+        ):
+            return None
         nbf = claims.get("nbf")
-        if nbf is not None:
-            if not isinstance(nbf, (int, float)) or isinstance(nbf, bool) or now < float(nbf):
-                return None
+        if nbf is not None and (
+            not isinstance(nbf, (int, float)) or isinstance(nbf, bool) or now < float(nbf)
+        ):
+            return None
         tok_scope = claims.get("scope")
         if tok_scope is not None:
             if isinstance(tok_scope, str) and tok_scope != scope:

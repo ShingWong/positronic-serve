@@ -1,0 +1,19 @@
+{
+  "allow": [
+    { "file": "tests/test_auth.py", "label": "IP address", "match": "10.66.66.0", "reason": "Synthetic WireGuard-style subnet test vector in auth unit tests." },
+    { "file": "tests/test_auth.py", "label": "IP address", "match": "10.66.66.7", "reason": "Synthetic client IP test vector in auth unit tests." },
+    { "file": "tests/test_auth.py", "label": "IP address", "match": "10.0.0.0", "reason": "Synthetic RFC1918 subnet test vector in auth unit tests." },
+    { "file": "tests/test_auth.py", "label": "IP address", "match": "10.0.0.1", "reason": "Synthetic RFC1918 client IP test vector in auth unit tests." },
+    { "file": "tests/test_config.py", "label": "IP address", "match": "10.0.0.0", "reason": "Synthetic trusted_proxies CIDR test vector in config unit tests." },
+    { "file": "tests/test_review_regressions.py", "label": "IP address", "match": "10.0.0.0", "reason": "Synthetic subnet test vector in regression tests." },
+    { "file": "tests/test_review_regressions.py", "label": "IP address", "match": "1.2.3.4", "reason": "Synthetic client IP test vector in regression tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "10.66.66.0", "reason": "Synthetic subnet test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "10.66.66.8", "reason": "Synthetic client IP test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "10.66.66.9", "reason": "Synthetic client IP test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "192.168.5.0", "reason": "Synthetic rogue subnet test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "192.168.5.7", "reason": "Synthetic rogue client IP test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "1.2.3.0", "reason": "Synthetic XFF subnet test vector in server unit tests." },
+    { "file": "tests/test_server.py", "label": "IP address", "match": "1.2.3.4", "reason": "Synthetic XFF client IP test vector in server unit tests." },
+    { "file": "validate-protocol.sh", "label": "IP address", "match": "10.66.66.0", "reason": "Synthetic subnet test vector in protocol conformance smoke script." }
+  ]
+}
