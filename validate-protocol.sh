@@ -33,17 +33,29 @@ consolidate(d, "auth-system: token expiry was the root cause, now fixed", brain=
 print("seeded")
 EOF
 
+wait_ready() {
+  local port="$1"
+  for _ in $(seq 1 75); do
+    if curl -sf "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.2
+  done
+  echo "  [FAIL] server on :$port did not become ready" >&2
+  return 1
+}
+
 echo "== starting server on :$PORT =="
 python3 -m positronic_serve --config-dir "$TMP" --host 127.0.0.1 --port "$PORT" &
 SRV_PID=$!
-sleep 2
+wait_ready "$PORT"
 
 fail=0
 check() { # check <desc> <expected_status> <curl args...>
   local desc="$1"; shift
   local want="$1"; shift
   local got
-  got=$(curl -s -o /dev/null -w "%{http_code}" "$@" || echo "000")
+  got=$(curl -s -o /dev/null -w "%{http_code}" "$@" || true)
   if [ "$got" = "$want" ]; then
     echo "  [PASS] $desc"
   else
@@ -84,7 +96,7 @@ print('  [PASS] PEEP per-hit time vector + salience/kind/fallback')
 "
 
 echo "== auth: single key track =="
-kill "$SRV_PID" 2>/dev/null || true; sleep 1
+kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true
 python3 - "$TMP" "$PORT" <<'EOF'
 import json, sys, os
 d, port = sys.argv[1], sys.argv[2]
@@ -95,7 +107,7 @@ open(f"{d}/serve.json","w").write(json.dumps({
 EOF
 python3 -m positronic_serve --config-dir "$TMP" --host 127.0.0.1 --port "$PORT" &
 SRV_PID=$!
-sleep 2
+wait_ready "$PORT"
 check "single-key: no token 401" 401 -X POST http://127.0.0.1:$PORT/v1/memory/recall \
   -H 'Content-Type: application/json' -d '{"text":"auth"}'
 check "single-key: wrong token 401" 401 -X POST http://127.0.0.1:$PORT/v1/memory/recall \
@@ -126,7 +138,7 @@ open(f"{d}/serve.json","w").write(json.dumps({
 EOF
 python3 -m positronic_serve --config-dir "$TMP2" --host 127.0.0.1 --port "$PORT2" &
 SRV_PID2=$!
-sleep 2
+wait_ready "$PORT2"
 
 FED=$(curl -s -X POST http://127.0.0.1:$PORT2/v1/memory/federated_recall \
   -H 'Content-Type: application/json' -H 'Authorization: Bearer sekret' \
@@ -147,7 +159,7 @@ else
 fi
 
 echo "== auth: bound-single (zero-trust identity) =="
-kill "$SRV_PID" 2>/dev/null || true; sleep 1
+kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true
 python3 - "$TMP" "$PORT" <<'EOF'
 import json, sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -170,7 +182,7 @@ print("bound-single configured, tokens a/b/c minted")
 EOF
 python3 -m positronic_serve --config-dir "$TMP" --host 127.0.0.1 --port "$PORT" &
 SRV_PID=$!
-sleep 2
+wait_ready "$PORT"
 TOK_A=$(cat "$TMP/token.a")
 TOK_B=$(cat "$TMP/token.b")
 TOK_C=$(cat "$TMP/token.c")
