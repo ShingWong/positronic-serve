@@ -67,7 +67,7 @@ The core shape is **one server, many clients**:
         client C (other    └──────────────────────▶ │  positronic-serve   │
                  host)                             │  port 2114           │
                                                    │  .positronic/brains/ │
-        peer server (198.51.100.6:2114) ──────────────▶│  kairos, mail, ...   │
+        peer server (198.51.100.10:2114) ─────────▶│  kairos, mail, ...   │
         (federated recall fan-out)                 └──────────────────────┘
 ```
 
@@ -111,8 +111,8 @@ retention policy, and a single source of truth.
 | `POST` | `/v1/memory/federated_recall` | `{text, k?}` | local + peer recall, RRF-fused |
 | `GET` | `/v1/federation/peers` | — | `{peers: [...]}` configured peer list |
 
-`/healthz` and `/v1/federation/peers` are public. All `/v1/memory/*` routes
-require authorization (see below).
+`/healthz` is public. All `/v1/*` routes (including `/v1/federation/peers` and
+`/v1/memory/*`) require authorization (see below).
 
 ---
 

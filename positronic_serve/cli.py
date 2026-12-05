@@ -42,11 +42,19 @@ def main(argv=None) -> int:
 
     cfg = load_config(args.config_dir)
     host = args.host or cfg.get("host", "127.0.0.1")
-    port = args.port or cfg.get("port", 2114)
+    port = args.port if args.port is not None else cfg.get("port", 2114)
+    mgr_name = (cfg.get("auth") or {}).get("manager", "local")
+    if mgr_name == "local" and host not in ("127.0.0.1", "::1", "localhost"):
+        print(
+            f"warning: auth.manager='local' (no auth) bound to non-loopback host {host}",
+            file=sys.stderr,
+        )
 
     import uvicorn
-    uvicorn.run(create_app(cfg), host=host, port=port,
-                reload=args.reload, log_level="info")
+    if args.reload:
+        print("warning: --reload is ignored when serving an in-memory app instance",
+              file=sys.stderr)
+    uvicorn.run(create_app(cfg), host=host, port=port, log_level="info")
     return 0
 
 

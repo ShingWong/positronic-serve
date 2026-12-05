@@ -23,6 +23,7 @@
 # =====================================================================
 
 # positronic_serve/config.py
+import copy
 import json
 from pathlib import Path
 
@@ -41,10 +42,12 @@ _DEFAULTS = {
 
 def load_config(project_dir) -> dict:
     project_dir = Path(project_dir)
-    cfg = dict(_DEFAULTS)
+    cfg = copy.deepcopy(_DEFAULTS)
     serve_json = project_dir / "serve.json"
     if serve_json.exists():
-        loaded = json.loads(serve_json.read_text())
+        loaded = json.loads(serve_json.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError(f"serve.json must be a JSON object: {serve_json}")
         cfg.update(loaded)
     if cfg.get("dir") is None:
         cfg["dir"] = str(project_dir)

@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Positronic local brains & server secrets
+.positronic/
+*.db
+*.db-wal
+*.db-shm
+serve.json
+audit.log

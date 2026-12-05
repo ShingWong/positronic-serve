@@ -26,15 +26,27 @@
 """τ-ordered JSONL audit trail for bound-single denials (PEEP-0002 §4.5)."""
 
 import json
+import os
 import sys
 import time
 import uuid
 from pathlib import Path
 
+_MAX_FIELD = 256
+
+
+def _cap(val: str | None) -> str | None:
+    if val is None:
+        return None
+    s = str(val)
+    return s[:_MAX_FIELD]
+
 
 def deny_bound_mismatch(cfg: dict, *, origin: str, claims: dict, path: str,
                         key_id: str | None = None,
-                        forwarded_for: str | None = None) -> None:
+                        forwarded_for: str | None = None,
+                        host: str | None = None,
+                        reason: str | None = None) -> None:
     """Append one metadata-only record to <data_dir>/audit.log.
 
     Fire-and-forget: a write failure goes to stderr and never raises, so the
@@ -47,15 +59,18 @@ def deny_bound_mismatch(cfg: dict, *, origin: str, claims: dict, path: str,
         "key_id": key_id,
         "allowed_subnet": claims.get("allowed_subnet"),
         "allowed_domain": claims.get("allowed_domain"),
-        "origin": origin,
-        "forwarded_for": forwarded_for,
-        "path": path,
+        "origin": _cap(origin),
+        "forwarded_for": _cap(forwarded_for),
+        "host": _cap(host),
+        "path": _cap(path),
+        "reason": reason,
         "decision": "deny_bound_mismatch",
         "scheme": "bound-single",
     }
     try:
         log = Path(cfg.get("dir") or ".") / "audit.log"
-        with log.open("a", encoding="utf-8") as fh:
+        fd = os.open(str(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, separators=(",", ":")) + "\n")
     except OSError as exc:
         print(f"audit: write failed: {exc}", file=sys.stderr)

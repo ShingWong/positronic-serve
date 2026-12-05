@@ -25,8 +25,11 @@
 # positronic_serve/auth.py
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
+import re
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -65,10 +68,14 @@ class SingleKeyManager:
     """One-key quickie: single bearer token from serve.json."""
 
     def __init__(self, key: str) -> None:
+        if not isinstance(key, str) or not key:
+            raise ValueError("single key manager requires a non-empty string key")
         self.key = key
 
     def validate(self, token: str | None, *, scope: str = "memory") -> bool:
-        return bool(token) and token == self.key
+        if not isinstance(token, str) or not token:
+            return False
+        return hmac.compare_digest(token.encode("utf-8"), self.key.encode("utf-8"))
 
     def inspect(self, token: str | None, *, scope: str = "memory") -> dict | None:
         return None
@@ -81,7 +88,12 @@ def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+_B64URL_RE = re.compile(r"^[A-Za-z0-9_-]*$")
+
+
 def _b64url_decode(segment: str) -> bytes:
+    if not isinstance(segment, str) or not _B64URL_RE.fullmatch(segment):
+        raise ValueError("invalid base64url segment")
     pad = "=" * (-len(segment) % 4)
     return base64.urlsafe_b64decode(segment + pad)
 
@@ -107,18 +119,32 @@ def ip_in_subnet(ip: str, subnet: str) -> bool:
         return False
 
 
+_BRACKET_HOST_RE = re.compile(r"^\[([^\]]+)\](?::(\d+))?$")
+_HOST_PORT_RE = re.compile(r"^([^:]+):(\d+)$")
+
+
 def host_matches_domain(host: str, domain: str) -> bool:
     """Exact, case-insensitive Host/allowed_domain match with the port removed."""
     value = (host or "").strip().lower()
+    if not value:
+        return False
     if value.startswith("["):              # bracketed IPv6: [::1]:2114
-        value = value[1:].split("]", 1)[0]
-    elif value.count(":") == 1:            # name:port or v4:port
-        value = value.split(":", 1)[0]
+        m = _BRACKET_HOST_RE.fullmatch(value)
+        if not m:
+            return False
+        value = m.group(1)
+    elif ":" in value:                     # name:port or v4:port
+        m = _HOST_PORT_RE.fullmatch(value)
+        if not m:
+            return False
+        value = m.group(1)
     return bool(value) and value == (domain or "").strip().lower()
 
 
 # bound-single segments are two tiny JSON objects; 4 KiB is generous.
 _MAX_SEGMENT_B64 = 4096
+# Ed25519 signature is 64 bytes -> 86 base64url chars (allow up to 88 with pad).
+_MAX_SIG_B64 = 88
 
 
 class BoundKeyManager:
@@ -149,22 +175,28 @@ class BoundKeyManager:
         return cls(_load_public_key(data))
 
     def inspect(self, token: str | None, *, scope: str = "memory") -> dict | None:
-        if not token or token.count(".") != 2:
+        if not token or not isinstance(token, str) or token.count(".") != 2:
             return None
         header_b64, claims_b64, sig_b64 = token.split(".")
-        # A bound-single token carries two small JSON objects, so a segment
-        # this large is malformed by definition. Rejecting it before the parse
-        # keeps hostile input away from the JSON parser: without the cap, a
-        # deeply nested claims blob raises RecursionError, which is a
-        # RuntimeError rather than a ValueError, escapes this function and
-        # turns an invalid token into a 500 instead of the generic 401
-        # (PEEP-0002 4.5 uniform denial).
-        if len(header_b64) > _MAX_SEGMENT_B64 or len(claims_b64) > _MAX_SEGMENT_B64:
+        if (len(header_b64) > _MAX_SEGMENT_B64
+                or len(claims_b64) > _MAX_SEGMENT_B64
+                or len(sig_b64) > _MAX_SIG_B64):
+            return None
+        try:
+            signature = _b64url_decode(sig_b64)
+        except ValueError:
+            return None
+        if len(signature) != 64:
+            return None
+        # Verify Ed25519 signature BEFORE parsing untrusted JSON segments.
+        message = f"{header_b64}.{claims_b64}".encode("ascii")
+        try:
+            self._public_key.verify(signature, message)
+        except InvalidSignature:
             return None
         try:
             header = json.loads(_b64url_decode(header_b64))
             claims = json.loads(_b64url_decode(claims_b64))
-            signature = _b64url_decode(sig_b64)
         except (ValueError, RecursionError, MemoryError):
             return None
         if not isinstance(header, dict) or not isinstance(claims, dict):
@@ -173,11 +205,21 @@ class BoundKeyManager:
             return None
         if header.get("kid") != self.key_id:
             return None
-        message = f"{header_b64}.{claims_b64}".encode("ascii")
-        try:
-            self._public_key.verify(signature, message)
-        except InvalidSignature:
-            return None
+        now = time.time()
+        exp = claims.get("exp")
+        if exp is not None:
+            if not isinstance(exp, (int, float)) or isinstance(exp, bool) or now > float(exp):
+                return None
+        nbf = claims.get("nbf")
+        if nbf is not None:
+            if not isinstance(nbf, (int, float)) or isinstance(nbf, bool) or now < float(nbf):
+                return None
+        tok_scope = claims.get("scope")
+        if tok_scope is not None:
+            if isinstance(tok_scope, str) and tok_scope != scope:
+                return None
+            if isinstance(tok_scope, list) and scope not in tok_scope:
+                return None
         subnet = claims.get("allowed_subnet")
         domain = claims.get("allowed_domain")
         if not isinstance(subnet, str) or not isinstance(domain, str):

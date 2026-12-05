@@ -16,7 +16,7 @@ PORT=21140
 # prepended, it made the sibling checkout shadow the declared install.
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 
-cleanup() { kill "${SRV_PID:-}" "${SRV_PID2:-}" 2>/dev/null || true; rm -rf "$TMP" "$TMP2"; }
+cleanup() { kill "${SRV_PID:-}" "${SRV_PID2:-}" 2>/dev/null || true; [ -n "$TMP" ] && rm -rf "$TMP"; [ -n "$TMP2" ] && rm -rf "$TMP2"; }
 trap cleanup EXIT
 
 echo "== seeding brain =="
@@ -43,7 +43,7 @@ check() { # check <desc> <expected_status> <curl args...>
   local desc="$1"; shift
   local want="$1"; shift
   local got
-  got=$(curl -s -o /dev/null -w "%{http_code}" "$@")
+  got=$(curl -s -o /dev/null -w "%{http_code}" "$@" || echo "000")
   if [ "$got" = "$want" ]; then
     echo "  [PASS] $desc"
   else
@@ -84,7 +84,7 @@ print('  [PASS] PEEP per-hit time vector + salience/kind/fallback')
 "
 
 echo "== auth: single key track =="
-kill "$SRV_PID" 2>/dev/null; sleep 1
+kill "$SRV_PID" 2>/dev/null || true; sleep 1
 python3 - "$TMP" "$PORT" <<'EOF'
 import json, sys, os
 d, port = sys.argv[1], sys.argv[2]
@@ -147,7 +147,7 @@ else
 fi
 
 echo "== auth: bound-single (zero-trust identity) =="
-kill "$SRV_PID" 2>/dev/null; sleep 1
+kill "$SRV_PID" 2>/dev/null || true; sleep 1
 python3 - "$TMP" "$PORT" <<'EOF'
 import json, sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey

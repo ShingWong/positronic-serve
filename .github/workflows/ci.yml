@@ -1,5 +1,7 @@
 name: ci
 on: { push: { branches: [main] }, pull_request: {} }
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -8,7 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       # Installs positronic-agent-interface (and transitively memeng) from git.
-      # The `test` extra carries ruff, pytest and httpx2, which starlette >= 1.7
+      # The `test` extra carries ruff, pytest and httpx, which starlette
       # needs for starlette.testclient.
       - run: pip install -e ".[test]"
       - run: ruff check positronic_serve tests
